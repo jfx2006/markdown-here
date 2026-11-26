@@ -1,5 +1,10 @@
 # Changelog
 
+## [4.1.4] - 2026-11-26
+
+### Fixed
+- Bump strict_max_version to support Thunderbird 161.
+
 ## [4.1.3] - 2026-11-16
 
 ### Security
