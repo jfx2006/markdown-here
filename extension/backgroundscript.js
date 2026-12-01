@@ -247,10 +247,25 @@ messenger.commands.onCommand.addListener(async function (command) {
   }
 })
 
+// Asks in the compose window whether to send the message as it is.
+async function askSendAnyway(windowId, infoMessageName) {
+  const message = `${getMessage(infoMessageName)}
+  ${getMessage("forgot_to_render_prompt_question")}`
+  const rv = await openNotification(
+    windowId,
+    message,
+    messenger.notificationbar.PRIORITY_CRITICAL_HIGH,
+    [getMessage("forgot_to_render_send_button"), getMessage("forgot_to_render_back_button")],
+  )
+  return rv === "ok"
+}
+
 function withTimeout(promise, ms, label) {
   return Promise.race([
     promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(`Timeout: ${label} (${ms}ms)`)), ms)),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`Timeout: ${label} (${ms}ms)`)), ms),
+    ),
   ])
 }
 
@@ -260,7 +275,7 @@ messenger.compose.onBeforeSend.addListener(async function (tab, details) {
     return {}
   }
   try {
-    const savedState = await OptionsStore.get(["forgot-to-render-check-enabled"])
+    const savedState = await OptionsStore.get(["forgot-to-render-check-enabled", "mdhr-mode"])
     const forgotToRenderCheckEnabled = savedState["forgot-to-render-check-enabled"]
     // Whether markdown/preview mode is active in THIS specific compose window
     // right now. This must be queried live from the window itself rather than
@@ -268,14 +283,32 @@ messenger.compose.onBeforeSend.addListener(async function (tab, details) {
     // reflects the default for new windows and can legitimately differ from
     // what the user is doing in the window they're sending from (e.g. they
     // left the default off but turned preview on just for this email).
-    const previewHidden = await withTimeout(
+    //
+    // Generous limit: the preview answers only once it has finished the
+    // render in progress, which takes a few seconds on a large message (#111).
+    let previewHidden = await withTimeout(
       messenger.runtime.sendMessage({
         action: "cp.get-hidden",
         windowId: tab.windowId,
       }),
-      5000,
+      30000,
       "cp.get-hidden",
-    ).catch(() => true)
+    ).catch((e) => {
+      console.error("Markdown Here Revival: the preview did not answer:", e)
+    })
+    if (typeof previewHidden !== "boolean") {
+      // No preview answered for this window: do not guess that Markdown is
+      // off and send the raw Markdown silently (#167). In classic mode the
+      // message is only rendered on demand, so check for unrendered Markdown
+      // as when the preview is hidden. In modern mode, ask.
+      if (savedState["mdhr-mode"] !== "modern") {
+        previewHidden = true
+      } else {
+        return (await askSendAnyway(tab.windowId, "render_failed_prompt_info"))
+          ? {}
+          : { cancel: true }
+      }
+    }
     if (previewHidden) {
       if (forgotToRenderCheckEnabled) {
         const isMarkdown = await withTimeout(
@@ -283,18 +316,8 @@ messenger.compose.onBeforeSend.addListener(async function (tab, details) {
           5000,
           "check-forgot-render",
         )
-        if (isMarkdown) {
-          const message = `${getMessage("forgot_to_render_prompt_info")}
-          ${getMessage("forgot_to_render_prompt_question")}`
-          const rv = await openNotification(
-            tab.windowId,
-            message,
-            messenger.notificationbar.PRIORITY_CRITICAL_HIGH,
-            [getMessage("forgot_to_render_send_button"), getMessage("forgot_to_render_back_button")],
-          )
-          if (rv !== "ok") {
-            return { cancel: true } // Preview inactive and content looks like markdown
-          }
+        if (isMarkdown && !(await askSendAnyway(tab.windowId, "forgot_to_render_prompt_info"))) {
+          return { cancel: true } // Preview inactive and content looks like markdown
         }
       }
       return {} // Preview inactive in this window
@@ -316,18 +339,9 @@ messenger.compose.onBeforeSend.addListener(async function (tab, details) {
     }
     if (!msgHTML) {
       // Never send the raw Markdown silently: let the user decide.
-      const message = `${getMessage("render_failed_prompt_info")}
-      ${getMessage("forgot_to_render_prompt_question")}`
-      const rv = await openNotification(
-        tab.windowId,
-        message,
-        messenger.notificationbar.PRIORITY_CRITICAL_HIGH,
-        [getMessage("forgot_to_render_send_button"), getMessage("forgot_to_render_back_button")],
-      )
-      if (rv !== "ok") {
-        return { cancel: true }
-      }
-      return {}
+      return (await askSendAnyway(tab.windowId, "render_failed_prompt_info"))
+        ? {}
+        : { cancel: true }
     }
     const finalDetails = { body: msgHTML }
     await withTimeout(
