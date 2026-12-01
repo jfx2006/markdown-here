@@ -230,7 +230,17 @@ function getMdhrRaw(msg_doc) {
 // The message is built in a hidden copy of the preview document: building it
 // strips the Thunderbird and Markdown styles, which turned the displayed
 // preview white at send time, and for good when the send was aborted (#165).
+//
+// It is rendered from the editor content at send time, not from the last
+// render of the preview: that one could be stale (edits of the last 500 ms,
+// or made while the preview was hidden) or missing, and the message was then
+// sent outdated or empty (#167). The same content gives the Markdown source
+// stored in the message.
 async function getMsgContent() {
+  const tabId = await getTabId()
+  const msg_html = await messenger.tabs.sendMessage(tabId, {
+    action: "get-raw-html",
+  })
   const sendFrame = document.createElement("iframe")
   sendFrame.id = "send_frame"
   sendFrame.setAttribute("sandbox", "allow-same-origin")
@@ -238,17 +248,15 @@ async function getMsgContent() {
   try {
     await loadIFrame(sendFrame)
     const wrapper = sendFrame.contentDocument.querySelector("body > div.markdown-here-wrapper")
-    if (lastMsgHtml !== undefined) {
-      const doc = await renderMarkdownDoc(lastMsgHtml)
-      wrapper.replaceChildren(...doc.body.childNodes)
-    }
-    return await buildMsgContent(sendFrame.contentDocument)
+    const doc = await renderMarkdownDoc(msg_html)
+    wrapper.replaceChildren(...doc.body.childNodes)
+    return await buildMsgContent(sendFrame.contentDocument, parseHTMLFromString(msg_html))
   } finally {
     sendFrame.remove()
   }
 }
 
-async function buildMsgContent(html_msg) {
+async function buildMsgContent(html_msg, msg_doc) {
   removeMDPreviewStyles(html_msg)
   deShadowRoot(html_msg)
   // Remove raw dumps carried over from quoted/forwarded history so they
@@ -256,16 +264,8 @@ async function buildMsgContent(html_msg) {
   // the fresh one added below is kept.
   stripOldMdhrRaw(html_msg)
 
-  // Load message source from compose window
-  const tabId = await getTabId()
-  const msg_html = await messenger.tabs.sendMessage(tabId, {
-    action: "get-raw-html",
-  })
-  const msg_doc = parseHTMLFromString(msg_html)
-  const msg_raw = getMdhrRaw(msg_doc)
-
   // Inject the message source into the HTML message about to send
-  html_msg.body.insertAdjacentElement("beforeend", msg_raw)
+  html_msg.body.insertAdjacentElement("beforeend", getMdhrRaw(msg_doc))
   const serializer = new XMLSerializer()
   return serializer.serializeToString(html_msg)
 }
