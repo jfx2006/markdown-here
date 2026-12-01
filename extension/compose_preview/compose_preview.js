@@ -113,11 +113,12 @@ async function renderMarkdownDoc(msg_html) {
 async function renderMDEmail(msg_html) {
   /* cp.render-preview */
   lastMsgHtml = msg_html
+  await previewReady
   const doc = await renderMarkdownDoc(msg_html)
-  if (!contentDiv) {
-    contentDiv = p_iframe.contentDocument.body.querySelector("body > div.markdown-here-wrapper")
+  // Renders can overlap: only display the latest message.
+  if (msg_html === lastMsgHtml) {
+    contentDiv.replaceChildren(...doc.body.childNodes)
   }
-  contentDiv.replaceChildren(...doc.body.childNodes)
   return true
 }
 
@@ -341,7 +342,6 @@ async function previewFrameLoaded(e) {
   p_iframe.contentWindow.onclick = function (e) {
     e.preventDefault()
   }
-  contentDiv = p_iframe.contentDocument.body.querySelector("body > div.markdown-here-wrapper")
   const context = await messenger.ex_customui.getContext()
   const mdhr_mode = (await OptionsStore.get("mdhr-mode"))["mdhr-mode"]
   if (mdhr_mode === "modern") {
@@ -411,15 +411,11 @@ async function loadIFrame(iframe) {
   }
 }
 
-;(async () => {
-  loadIFrame(p_iframe)
-    .then(async () => {
-      await previewFrameLoaded()
-    })
-    .then(async () => {
-      cssInliner = new CSSInliner()
-    })
-})()
+// Renders wait for the preview document: a render request can arrive
+// before it is loaded (#167).
+const previewReady = loadIFrame(p_iframe).then(() => {
+  contentDiv = p_iframe.contentDocument.body.querySelector("body > div.markdown-here-wrapper")
+})
 await resetMarked()
 
 // The window hosting this preview never changes.
@@ -473,3 +469,14 @@ messenger.runtime.onMessage.addListener(function (request, sender) {
       return false
   }
 })
+
+// Only once the listener above is registered: previewFrameLoaded() tells the
+// compose script whether the preview is shown, and the compose script then
+// sends the message to render. Sent earlier, that render was lost, and the
+// preview stayed empty until the next edit (#167).
+previewReady
+  .then(() => previewFrameLoaded())
+  .then(() => {
+    cssInliner = new CSSInliner()
+  })
+  .catch((e) => console.error("Markdown Here Revival: could not load the preview:", e))

@@ -15,6 +15,8 @@ function requestHandler(request, sender, sendResponse) {
   } else if (request.action === "md-preview-toggle") {
     previewHidden = request.value
     if (!previewHidden) {
+      // Edits are not sent to the hidden preview: render the current message.
+      renderPreviewInBackground()
       const scrolled = window.document.scrollingElement
       composeScroll(scrolled).then(() => {})
       loadEmojiCompleter().then(() => {})
@@ -53,7 +55,7 @@ messenger.runtime.sendMessage({ action: "compose-data" }).then((response) => {
       mailBody.insertAdjacentElement("afterbegin", insertElem)
     }
   }
-  return sendHTMLToPreview().then()
+  renderPreviewInBackground()
 })
 
 async function looksLikeMarkdown(msgDocument) {
@@ -118,7 +120,14 @@ async function sendHTMLToPreview() {
     doc_html: window.document.documentElement.outerHTML,
   })
 }
-const debouncedRenderPreview = debounce(sendHTMLToPreview, 500)
+// For the renders nobody waits for: log a failure instead of leaving an
+// unhandled rejection.
+function renderPreviewInBackground() {
+  sendHTMLToPreview().catch((e) => {
+    console.error("Markdown Here Revival: could not render the preview:", e)
+  })
+}
+const debouncedRenderPreview = debounce(renderPreviewInBackground, 500)
 
 let currentlyScrolling = null
 
