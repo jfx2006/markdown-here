@@ -191,7 +191,12 @@ async function editorMutationCb(mutationList, observer) {
   if (previewHidden) {
     return
   }
-  if (mutationList.type === "attributes" && mutationList.target.nodeName !== "IMG") {
+  // Attributes are watched for resized images (#72); other attribute changes
+  // (editor bookkeeping, emoji dropdown) do not change the message.
+  const changesMessage = mutationList.some(
+    (mutation) => mutation.type !== "attributes" || mutation.target.nodeName === "IMG",
+  )
+  if (!changesMessage) {
     return
   }
   return debouncedRenderPreview()
