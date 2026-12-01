@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- With the modern preview, a message could be sent empty, or without the
+  last edits, without any warning: the message was built from the last
+  render of the preview, not from the editor (#167). It is now rendered
+  from the editor content at send time.
+- Switching the modern preview on now renders the current message; it
+  showed the text from when the window was opened. The first render, sent
+  when the window opens, is no longer lost (#167).
+- When the preview does not answer at send time, the add-on asks whether to
+  send anyway (modern mode) or checks for unrendered Markdown (classic
+  mode), instead of sending the raw Markdown silently (#167).
+- With "Start composer in Markdown mode" off, new compose windows were set
+  up with the preview shown until it was hidden.
+- Attribute changes in the editor other than on images (such as the emoji
+  dropdown) no longer render the preview again.
+
 ## [4.1.4] - 2026-11-26
 
 ### Fixed
