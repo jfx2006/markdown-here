@@ -32,6 +32,9 @@ function requestHandler(request, sender, sendResponse) {
     return Promise.resolve(window.document.documentElement.outerHTML)
   } else if (request.action === "disable-mutation-listener") {
     MsgMutationObserver.disconnect()
+    // Thunderbird is about to write the rendered message into the editor: a
+    // render still pending would send it to the preview as Markdown.
+    debouncedRenderPreview.cancel()
   } else if (request.action === "enable-mutation-listener") {
     // The body was replaced (aborted send, #162): watch the new one.
     return watchEditor(true)
@@ -140,7 +143,7 @@ function calculateScrollPercentage(elem) {
 function debounce(cb, wait = 500) {
   let debounceTimer
   let debounceWhen = 0
-  return function () {
+  const debounced = function () {
     const context = this
     const args = arguments
     if (Date.now() - debounceWhen > wait) {
@@ -150,6 +153,8 @@ function debounce(cb, wait = 500) {
     debounceTimer = setTimeout(() => cb.apply(context, args), wait)
     debounceWhen = Date.now()
   }
+  debounced.cancel = () => clearTimeout(debounceTimer)
+  return debounced
 }
 
 const clearCurrentlyScrolling = debounce(() => {
