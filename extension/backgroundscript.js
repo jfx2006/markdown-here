@@ -215,7 +215,7 @@ async function resetModernMode(preview = true, width = true) {
   await unInjectMDPreview()
   await OptionsStore.set({
     "mdhr-mode": "modern",
-    "enable-markdown-mode": "true",
+    "enable-markdown-mode": true,
   })
   await injectMDPreview()
   await restoreComposed(saved)
@@ -777,7 +777,7 @@ async function injectMDPreview() {
     options["width_ratio"] = toRatio(savedState["preview-ratio"])
     options["width"] = toWidthPx(savedState["preview-width"])
     options["width_mode"] = toWidthMode(savedState["preview-width-mode"])
-    options["hidden"] = savedState["enable-markdown-mode"] === "false"
+    options["hidden"] = !savedState["enable-markdown-mode"]
   } else {
     options["hidden"] = true
   }
