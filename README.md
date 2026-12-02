@@ -19,12 +19,13 @@ the author of Markdown Here have been unsuccessful.
 ## Compatibility
 
 This is a mail extension for [Mozilla Thunderbird](https://thunderbird.net/).
-The current release, *Markdown Here Revival 4.1.4*, supports *Thunderbird 153*
-up to *Thunderbird 161*. Users of older versions, down to *Thunderbird 140*,
+The current release, *Markdown Here Revival 4.1.5*, supports *Thunderbird 153*
+up to *Thunderbird 162*. Users of older versions, down to *Thunderbird 140*,
 can keep using the 4.0.x series (4.0.19), which only gets security fixes.
 
 | Markdown Here Revival | Thunderbird  | On ATN  |
 |-----------------------|--------------|---------|
+| 4.1.5                 | 153 – 162.x  |         |
 | 4.1.4                 | 153 – 161.x  | pending |
 | 4.1.3                 | 153 – 160.x  | yes     |
 | 4.1.2                 | 153 – 159.x  | denied  |
