@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [4.1.5] - 2026-12-02
 
 ### Fixed
 - With the modern preview, a message could be sent empty, or without the
