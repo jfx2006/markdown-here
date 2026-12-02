@@ -15,6 +15,8 @@ function requestHandler(request, sender, sendResponse) {
   } else if (request.action === "md-preview-toggle") {
     previewHidden = request.value
     if (!previewHidden) {
+      // Edits are not sent to the hidden preview: render the current message.
+      renderPreviewInBackground()
       const scrolled = window.document.scrollingElement
       composeScroll(scrolled).then(() => {})
       loadEmojiCompleter().then(() => {})
@@ -30,6 +32,9 @@ function requestHandler(request, sender, sendResponse) {
     return Promise.resolve(window.document.documentElement.outerHTML)
   } else if (request.action === "disable-mutation-listener") {
     MsgMutationObserver.disconnect()
+    // Thunderbird is about to write the rendered message into the editor: a
+    // render still pending would send it to the preview as Markdown.
+    debouncedRenderPreview.cancel()
   } else if (request.action === "enable-mutation-listener") {
     // The body was replaced (aborted send, #162): watch the new one.
     return watchEditor(true)
@@ -53,7 +58,7 @@ messenger.runtime.sendMessage({ action: "compose-data" }).then((response) => {
       mailBody.insertAdjacentElement("afterbegin", insertElem)
     }
   }
-  return sendHTMLToPreview().then()
+  renderPreviewInBackground()
 })
 
 async function looksLikeMarkdown(msgDocument) {
@@ -118,7 +123,14 @@ async function sendHTMLToPreview() {
     doc_html: window.document.documentElement.outerHTML,
   })
 }
-const debouncedRenderPreview = debounce(sendHTMLToPreview, 500)
+// For the renders nobody waits for: log a failure instead of leaving an
+// unhandled rejection.
+function renderPreviewInBackground() {
+  sendHTMLToPreview().catch((e) => {
+    console.error("Markdown Here Revival: could not render the preview:", e)
+  })
+}
+const debouncedRenderPreview = debounce(renderPreviewInBackground, 500)
 
 let currentlyScrolling = null
 
@@ -131,7 +143,7 @@ function calculateScrollPercentage(elem) {
 function debounce(cb, wait = 500) {
   let debounceTimer
   let debounceWhen = 0
-  return function () {
+  const debounced = function () {
     const context = this
     const args = arguments
     if (Date.now() - debounceWhen > wait) {
@@ -141,6 +153,8 @@ function debounce(cb, wait = 500) {
     debounceTimer = setTimeout(() => cb.apply(context, args), wait)
     debounceWhen = Date.now()
   }
+  debounced.cancel = () => clearTimeout(debounceTimer)
+  return debounced
 }
 
 const clearCurrentlyScrolling = debounce(() => {
@@ -177,7 +191,12 @@ async function editorMutationCb(mutationList, observer) {
   if (previewHidden) {
     return
   }
-  if (mutationList.type === "attributes" && mutationList.target.nodeName !== "IMG") {
+  // Attributes are watched for resized images (#72); other attribute changes
+  // (editor bookkeeping, emoji dropdown) do not change the message.
+  const changesMessage = mutationList.some(
+    (mutation) => mutation.type !== "attributes" || mutation.target.nodeName === "IMG",
+  )
+  if (!changesMessage) {
     return
   }
   return debouncedRenderPreview()
