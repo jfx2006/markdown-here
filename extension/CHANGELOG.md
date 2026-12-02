@@ -17,6 +17,7 @@
   up with the preview shown until it was hidden.
 - Attribute changes in the editor other than on images (such as the emoji
   dropdown) no longer render the preview again.
+- Bump strict_max_version to support Thunderbird 162.
 
 ## [4.1.4] - 2026-11-26
 
